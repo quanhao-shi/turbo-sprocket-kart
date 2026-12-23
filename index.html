@@ -1,0 +1,55 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Turbo Sprocket Kart</title>
+<style>body{margin:0;background:#101820;color:#fff;font-family:system-ui;text-align:center}canvas{background:#2e7d32;display:block;margin:8px auto;border:4px solid #fff;border-radius:12px}h1{margin:8px;font-size:22px}p{margin:4px}</style></head>
+<body><h1>🏎️ Turbo Sprocket Kart</h1><p>Arrow keys / WASD drive · Shift drift-boost · Space use item · R restart · 3 laps vs 5 AI rivals</p>
+<canvas id="c" width="900" height="560"></canvas><p id="hud"></p>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d'),hud=document.getElementById('hud');
+const track=[];for(let i=0;i<200;i++){const t=i/200*Math.PI*2;track.push([450+Math.cos(t)*330+Math.sin(t*3)*40,280+Math.sin(t)*185+Math.cos(t*2)*25]);}
+const keys={};addEventListener('keydown',e=>keys[e.key.toLowerCase()]=1);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);
+let racers,items,startT,finished;
+function reset(){racers=[];const cols=['#ff5252','#40c4ff','#ffd740','#69f0ae','#e040fb','#ff9800'];
+for(let i=0;i<6;i++){const p=track[(200-i*3)%200];racers.push({x:p[0],y:p[1]+(i%2?18:-18),a:0,v:0,idx:(200-i*3)%200,lap:1,col:cols[i],ai:i>0,skill:.92+Math.random()*.14,boost:0,item:null});}
+items=[];for(let i=0;i<12;i++){const p=track[i*16%200];items.push({x:p[0],y:p[1],on:1});}
+startT=performance.now();finished=0;}
+function nearIdx(r){let best=r.idx,bd=1e9;for(let d=-8;d<30;d++){const i=(r.idx+d+200)%200,p=track[i],dd=(p[0]-r.x)**2+(p[1]-r.y)**2;if(dd<bd){bd=dd;best=i;}}return best;}
+function step(r,dt){const ni=nearIdx(r);if(r.idx>170&&ni<30)r.lap++;r.idx=ni;
+let steer=0,throttle=0;
+if(r.ai){const t=track[(r.idx+14)%200],want=Math.atan2(t[1]-r.y,t[0]-r.x);let da=want-r.a;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;steer=Math.max(-1,Math.min(1,da*2.2));throttle=1;
+if(Math.random()<.002&&r.item){r.boost=1.2;r.item=null;}}
+else{steer=(keys['arrowleft']||keys['a']?-1:0)+(keys['arrowright']||keys['d']?1:0);
+throttle=(keys['arrowup']||keys['w']?1:0)-(keys['arrowdown']||keys['s']?.6:0);
+if(keys[' ']&&r.item){r.boost=1.4;r.item=null;}}
+const off=Math.hypot(track[r.idx][0]-r.x,track[r.idx][1]-r.y)>52;
+const max=(r.ai?235*r.skill:245)*(off?.45:1)+(r.boost>0?130:0);
+r.v+=(throttle*260-r.v*1.4)*dt;r.v=Math.max(-70,Math.min(max,r.v));
+r.a+=steer*2.6*dt*Math.min(1,Math.abs(r.v)/90)*(keys['shift']&&!r.ai?1.5:1);
+if(keys['shift']&&!r.ai&&Math.abs(steer)>0)r.boost=Math.max(r.boost,.35);
+r.x+=Math.cos(r.a)*r.v*dt;r.y+=Math.sin(r.a)*r.v*dt;r.boost-=dt;
+for(const it of items)if(it.on&&Math.hypot(it.x-r.x,it.y-r.y)<22){it.on=0;r.item='boost';setTimeout(()=>it.on=1,6000);}}
+let last=performance.now();
+function frame(now){const dt=Math.min(.033,(now-last)/1000);last=now;
+if(keys['r'])reset();
+if(!finished)racers.forEach(r=>step(r,dt));
+x.clearRect(0,0,900,560);
+// track
+x.lineCap='round';for(const [w,c] of [[104,'#f5f5f5'],[92,'#37474f']]){x.beginPath();track.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.closePath();x.lineWidth=w;x.strokeStyle=c;x.stroke();}
+x.setLineDash([14,18]);x.beginPath();track.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.closePath();x.lineWidth=3;x.strokeStyle='#fff';x.stroke();x.setLineDash([]);
+// start line
+x.save();x.translate(track[0][0],track[0][1]);x.rotate(Math.atan2(track[1][1]-track[0][1],track[1][0]-track[0][0]));for(let i=0;i<8;i++){x.fillStyle=i%2?'#000':'#fff';x.fillRect(-4,-44+i*11,8,11);}x.restore();
+// items
+for(const it of items)if(it.on){x.beginPath();x.arc(it.x,it.y,10,0,7);x.fillStyle='#ffeb3b';x.fill();x.fillStyle='#000';x.font='bold 13px system-ui';x.textAlign='center';x.fillText('?',it.x,it.y+5);}
+// karts
+for(const r of racers){x.save();x.translate(r.x,r.y);x.rotate(r.a);
+if(r.boost>0){x.beginPath();x.moveTo(-16,0);x.lineTo(-34,-7);x.lineTo(-34,7);x.fillStyle='orange';x.fill();}
+x.fillStyle='#222';[[-10,-13],[8,-13],[-10,8],[8,8]].forEach(w=>x.fillRect(w[0],w[1],9,6));
+x.fillStyle=r.col;x.beginPath();x.roundRect(-15,-11,32,22,7);x.fill();
+x.fillStyle='#263238';x.beginPath();x.arc(-1,0,7,0,7);x.fill();
+x.fillStyle='#fff';x.beginPath();x.arc(11,-5,3,0,7);x.arc(11,5,3,0,7);x.fill();x.restore();}
+const sorted=[...racers].sort((a,b)=>(b.lap*200+b.idx)-(a.lap*200+a.idx));
+const pos=sorted.indexOf(racers[0])+1,lap=Math.min(3,racers[0].lap);
+if(racers[0].lap>3&&!finished)finished=((now-startT)/1000).toFixed(1);
+hud.textContent=finished?`🏁 Finished P${pos} in ${finished}s — press R to race again`:
+`Position ${pos}/6 · Lap ${lap}/3 · Speed ${Math.abs(Math.round(racers[0].v))} · Item: ${racers[0].item?'BOOST (Space)':'—'} · Time ${((now-startT)/1000).toFixed(1)}s`;
+requestAnimationFrame(frame);}
+reset();requestAnimationFrame(frame);
+</script></body></html>
